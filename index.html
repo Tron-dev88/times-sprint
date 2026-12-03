@@ -148,6 +148,22 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
 .acct-msg{min-height:1.4em;font-weight:800;margin:4px 0 12px}
 .acct-msg.err{color:var(--red)}.acct-msg.ok{color:var(--mint)}
 .who-chip{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-weight:800;margin:0 0 10px}
+.quiz.fix{grid-column:1/-1;background:var(--orange);border-color:var(--orange);color:#fff;box-shadow:0 4px 0 #c95500}
+.quiz.fix span{color:#fff3e6}
+.quiz:disabled{opacity:.55;cursor:default}
+.beat{display:flex;gap:10px;align-items:center;background:#ffe9a8;color:#3b2a00;border-radius:16px;padding:12px 14px;margin:0 0 12px;font-weight:800}
+.beat p{margin:0;flex:1}
+.beat button{border:0;border-radius:999px;padding:8px 12px;font-weight:800;cursor:pointer;background:#3b2a8f;color:#fff}
+.beat .x{background:transparent;color:#3b2a00;font-size:20px;padding:4px 8px}
+.switch{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-weight:800;cursor:pointer}
+.switch input{width:22px;height:22px;accent-color:var(--band)}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
+.tcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.tcard h2{font-size:22px;margin:0 0 6px}
+.tcard ol{list-style:none;margin:0 0 10px;padding:0;font:600 19px/1.65 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
+.tcard li span{color:var(--orange)}
+.tcard li b{font-weight:700}
+.tcard button{width:100%;border:2px solid var(--line);background:var(--tile);border-radius:12px;padding:8px;font-weight:800;cursor:pointer}
 .reveal{color:var(--mint);font-weight:800;margin-top:6px;min-height:1.5em}
 .note{margin-top:10px}
 .here{color:var(--soft);font-size:12px;font-weight:800;margin-left:4px}
@@ -165,8 +181,10 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
 
 <section id="home">
   <h1>How fast can you multiply?</h1>
+  <div id="beats"></div>
   <div class="row" style="margin:-4px 0 14px;gap:8px">
     <button class="mybtn" id="openMine" style="margin:0"><b>★</b> My scores</button>
+    <button class="mybtn" id="openTables" style="margin:0"><b style="color:var(--orange)">×</b> Times tables</button>
     <button class="mybtn" id="acctBtn" style="margin:0" hidden>Sign in</button>
   </div>
   <div class="panel">
@@ -179,6 +197,7 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
     <div class="gap"></div>
     <span class="lab">Learn the tables</span>
     <div class="quizzes" id="quizzes"></div>
+    <div class="quizzes" style="margin-top:10px"><button class="quiz fix" id="fixBtn"><b>Fix my mistakes</b><span id="fixSub"></span></button></div>
     <p class="hint" style="margin-top:12px">Tap the right answer. A wrong tap adds 3 seconds and you try again. Fastest time wins.</p>
   </div>
   <div class="gap"></div>
@@ -190,7 +209,9 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
     <button class="go" id="start">Start sprint</button>
   </div>
   <div class="gap"></div>
-  <div class="panel"><h2>High scores</h2><div class="tabs" id="tabsHome"></div><div id="boardHome"></div><p class="hint note" id="noteHome"></p></div>
+  <div class="panel"><h2>High scores</h2><div class="tabs" id="tabsHome"></div><div id="boardHome"></div><p class="hint note" id="noteHome"></p>
+    <label class="switch" id="alertRow"><input type="checkbox" id="alertOn"> Tell me when someone beats my high score</label>
+    <p class="hint" id="alertHint" hidden style="margin-top:4px"></p></div>
 </section>
 
 <section id="play" hidden>
@@ -222,6 +243,11 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
     <p class="hint" id="acctEmailShow" style="margin:0 0 16px"></p>
     <button class="ghost" id="signOut">Sign out</button>
   </div>
+</section>
+
+<section id="tables" hidden>
+  <div class="mine-top"><h1 style="margin:0">Times tables</h1><button class="mybtn" id="tablesBack" style="margin:0">← Back</button></div>
+  <div class="tgrid" id="tgrid"></div>
 </section>
 
 <section id="mine" hidden>
@@ -289,6 +315,7 @@ $('name').value=load('ts-name','');
 const sprintKey=t=>t.length===10?'all':t.slice().sort((a,b)=>a-b).join(',');
 function labelOf(full){
   const [k,m]=full.split('|'), tag=m==='keys'?' · keypad':m==='voice'?' · voice':'';
+  if(k==='q-fix')return 'Fix my mistakes'+tag;
   const q=QUIZZES.find(x=>x.id===k);if(q)return q.name+tag;
   return 'Sprint: '+(k==='all'?'all tables':(k.includes(',')?k.replace(/,/g,', '):k+'s'))+tag;
 }
@@ -328,14 +355,14 @@ function beep(ok){
     o.start();g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+(ok?.15:.25));o.stop(audio.currentTime+.3);
   }catch(e){}
 }
-function show(id){for(const s of ['home','play','done','mine','acct'])$(s).hidden=s!==id;$('hud').hidden=id!=='play';window.scrollTo(0,0)}
+function show(id){for(const s of ['home','play','done','mine','acct','tables'])$(s).hidden=s!==id;$('hud').hidden=id!=='play';window.scrollTo(0,0)}
 const fmt=s=>s<60?s.toFixed(1)+'s':Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0');
 const elapsed=()=>(performance.now()-game.t0)/1000+game.wrong*PENALTY;
 
 function start(quiz){
   const name=$('name').value.trim()||'Player';save('ts-name',$('name').value.trim());
   lastQuiz=quiz;
-  game={quiz,name,mode,key:quiz.id+(mode==='choice'?'':'|'+mode),list:quiz.make(),i:0,wrong:0,firstTry:0,misses:[],tries:0,t0:performance.now()};
+  game={quiz,name,mode,key:quiz.id+(mode==='choice'?'':'|'+mode),list:quiz.make(),i:0,wrong:0,firstTry:0,misses:[],missFacts:[],tries:0,t0:performance.now()};
   $('who').textContent=name;$('play').classList.toggle('grid',!!quiz.grid&&mode==='choice');$('play').classList.toggle('keys',mode!=='choice');$('mic').hidden=mode!=='voice';show('play');ask();if(mode==='voice')listen();
   clearInterval(timerId);timerId=setInterval(()=>{$('clock').textContent=fmt(elapsed())},100);
 }
@@ -418,7 +445,7 @@ function answer(v,btn){
     if(btn){btn.classList.add('bad');btn.disabled=true}else game.typed='';
     markProb(v,false);clearTimeout(game.markT);
     const at=game.i;game.markT=setTimeout(()=>{if(game&&game.i===at&&!game.lock){if(game.mode!=='choice')typedProb();else ask2()}},700);
-    if(game.tries===1)game.misses.push(`${a} × ${b} = ${a*b}`);
+    if(game.tries===1){game.misses.push(`${a} × ${b} = ${a*b}`);game.missFacts.push(a+'x'+b)}
     const f=$('flash');f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
     $('pen').textContent=`+${game.wrong*PENALTY}s`;
     if(game.tries>=2){
@@ -433,10 +460,13 @@ function finish(){
   const time=Math.round(elapsed()*10)/10, pct=Math.round(game.firstTry/game.list.length*100);
   $('fill').style.width='100%';
   const entry={name:game.name,time,pct,date:new Date().toISOString().slice(0,10),id:Date.now()};
-  const rank=[...merged(game.key),entry].sort((x,y)=>x.time-y.time).slice(0,10).findIndex(x=>x.id===entry.id)+1;
-  saveScore(game.key,entry);
+  const practice=!!game.quiz.practice;
+  updateMistakes(game);
+  const rank=practice?0:[...merged(game.key),entry].sort((x,y)=>x.time-y.time).slice(0,10).findIndex(x=>x.id===entry.id)+1;
+  if(!practice){saveScore(game.key,entry);noteBest(game.key,entry)}
+  $('boardDone').parentElement.hidden=practice;
   $('rTime').textContent=fmt(time);$('rPct').textContent=pct+'%';$('rRank').textContent=rank?'#'+rank:'–';
-  $('cheer').textContent=rank===1?'New record!':pct===100?'Perfect round!':pct>=80?'Great job!':'Nice work, keep going!';
+  $('cheer').textContent=practice?(game.missFacts.length?`${game.list.length-new Set(game.missFacts).size} fixed, ${new Set(game.missFacts).size} to keep practising`:'All fixed! Great work!'):rank===1?'New record!':pct===100?'Perfect round!':pct>=80?'Great job!':'Nice work, keep going!';
   $('doneTitle').textContent=`${game.name}, you did it!`;
   $('missWrap').hidden=!game.misses.length;
   $('miss').innerHTML=game.misses.map(m=>`<span>${esc(m)}</span>`).join('');
@@ -466,6 +496,7 @@ function drawHomeBoard(){
 }
 let lastEntry=null;
 function redraw(){
+  if(typeof drawBeats==='function')drawBeats();
   drawHomeBoard();
   if(lastEntry&&game)$('boardDone').innerHTML=board(game.key,lastEntry.id);
   $('noteHome').textContent=note();$('noteDone').textContent=note();
@@ -517,10 +548,10 @@ async function connect(){
     recent=[...new Set((await r.json()).map(v=>String(v.quiz)))];
     dbState='on';lastErr='';
     await migrate();
-    await Promise.all([...new Set([...recent.slice(0,40),...Object.keys(scores)])].map(loadKey));
+    await Promise.all([...new Set([...recent.slice(0,40),...Object.keys(scores),...Object.keys(myBest)])].map(loadKey));
   }catch(e){dbState='off';lastErr=String(e.message||e).slice(0,40);redraw()}
   connecting=false;
-  if(!timerSet){timerSet=true;setInterval(()=>{if($('home').hidden)return;dbState==='on'?(homeTab&&loadKey(homeTab)):connect()},30000)}
+  if(!timerSet){timerSet=true;setInterval(()=>{if(dbState==='on'&&alertsOn)Object.keys(myBest).forEach(loadKey);if($('home').hidden)return;dbState==='on'?(homeTab&&loadKey(homeTab)):connect()},30000)}
 }
 $('tabsHome').onclick=e=>{const b=e.target.closest('button');if(b){homeTab=b.dataset.k;drawHomeBoard();loadKey(homeTab)}};
 
@@ -569,6 +600,66 @@ const openMine=()=>{$('who2').value='';drawMine();show('mine')};
 $('openMine').onclick=openMine;
 $('openMine2').onclick=()=>{$('who2').innerHTML=`<option>${esc(game?game.name:'')}</option>`;drawMine();show('mine')};
 $('mineBack').onclick=()=>{drawChips();drawHomeBoard();show('home')};
+/* mistakes: every fact a player missed, until they get it right first try in Fix my mistakes */
+let mistakes=load('ts-missed',{});
+const myName=()=>($('name').value.trim()||'Player');
+const myMistakes=()=>Array.isArray(mistakes[myName()])?mistakes[myName()]:[];
+function updateMistakes(g){
+  const n=g.name,list=new Set(Array.isArray(mistakes[n])?mistakes[n]:[]);
+  if(g.quiz.practice)for(const [a,b] of g.list)list.delete(a+'x'+b);
+  for(const f of g.missFacts)list.add(f);
+  mistakes[n]=[...list];save('ts-missed',mistakes);drawFix();
+}
+function drawFix(){
+  const n=myMistakes().length;
+  $('fixBtn').disabled=!n;
+  $('fixSub').textContent=n?`${n} problem${n>1?'s':''} you got wrong, all in one round`:'No mistakes saved yet. Problems you miss show up here.';
+}
+$('fixBtn').onclick=()=>{const facts=myMistakes().map(f=>f.split('x').map(Number)).filter(p=>p.length===2&&p.every(x=>x>=0&&x<=9));
+  if(facts.length)start({id:'q-fix',name:'Fix my mistakes',practice:true,make:()=>shuffle(facts.slice())})};
+$('name').addEventListener('input',drawFix);
+
+/* times tables page */
+$('tgrid').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<div class="tcard"><h2>${n} times table</h2><ol>`+
+  R10.map(b=>`<li>${n} <span>×</span> ${b} <span>=</span> <b>${n*b}</b></li>`).join('')+`</ol><button data-t="${n}">Practise the ${n}s</button></div>`).join('');
+$('tgrid').onclick=e=>{const b=e.target.closest('button');if(b){tables=[+b.dataset.t];save('ts-tables',tables);drawChips();start(sprintQuiz())}};
+$('openTables').onclick=()=>show('tables');
+$('tablesBack').onclick=()=>{drawChips();drawHomeBoard();show('home')};
+
+/* beaten-score alerts: remember your best on each board, and check the shared boards for faster times by others */
+let alertsOn=!!load('ts-alerts',false), myBest=load('ts-mybest',{}), seenBeats=new Set(load('ts-seen-beats',[])), notified=new Set();
+function noteBest(key,e){const m=myBest[key];if(!m||m.name!==e.name||e.time<m.time){myBest[key]={name:e.name,time:e.time,id:e.id};save('ts-mybest',myBest)}}
+function beats(){
+  const out=[];if(!alertsOn)return out;
+  for(const key of Object.keys(myBest)){const m=myBest[key];
+    for(const e of (shared[key]||[]))if(e.name!==m.name&&e.time<m.time&&e.id>m.id&&!seenBeats.has(String(e.id)))out.push({key,e,m});}
+  return out;
+}
+function drawBeats(){
+  const list=beats();
+  $('beats').innerHTML=list.slice(0,3).map(({key,e,m})=>`<div class="beat"><p>${esc(e.name)} beat your ${esc(labelOf(key))} time: ${esc(fmt(e.time))} vs your ${esc(fmt(m.time))}</p><button data-play="${esc(key)}">Play</button><button class="x" data-seen="${esc(e.id)}" aria-label="Dismiss">×</button></div>`).join('');
+  if(typeof Notification!=='undefined'&&Notification.permission==='granted'&&document.hidden)
+    for(const {key,e,m} of list)if(!notified.has(e.id)){notified.add(e.id);try{new Notification('Times Sprint',{body:`${e.name} beat your ${labelOf(key)} time: ${fmt(e.time)} vs your ${fmt(m.time)}`,icon:'icon-192.png'})}catch(x){}}
+}
+$('beats').onclick=e=>{
+  const s=e.target.closest('[data-seen]'),p=e.target.closest('[data-play]');
+  if(s){seenBeats.add(s.dataset.seen);save('ts-seen-beats',[...seenBeats]);drawBeats()}
+  if(p){const [k,m]=p.dataset.play.split('|');const q=QUIZZES.find(x=>x.id===k);
+    for(const b of beats())if(b.key===p.dataset.play){seenBeats.add(String(b.e.id))}save('ts-seen-beats',[...seenBeats]);
+    mode=m||'choice';if(mode==='voice'&&!VOICE_OK)mode='choice';save('ts-mode',mode);drawMode();
+    if(q)start(q);else{tables=k==='all'?[...R10]:k.split(',').map(Number).filter(x=>x>=0&&x<=9);if(tables.length){save('ts-tables',tables);drawChips();start(sprintQuiz())}}}
+};
+function drawAlert(){
+  $('alertRow').hidden=!SB_URL;$('alertOn').checked=alertsOn;
+  $('alertHint').hidden=!alertsOn;
+  $('alertHint').textContent='You\'ll see a notice here when someone gets a faster time than your best on a board you\'ve played. '+
+    (typeof Notification==='undefined'?'':Notification.permission==='granted'?'Your phone will also pop up a notice while the game is open.':'');
+}
+$('alertOn').onchange=()=>{alertsOn=$('alertOn').checked;save('ts-alerts',alertsOn);
+  if(alertsOn&&typeof Notification!=='undefined'&&Notification.permission==='default')Notification.requestPermission().then(drawAlert).catch(()=>{});
+  drawAlert();drawBeats()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&alertsOn&&dbState==='on')Object.keys(myBest).forEach(loadKey)});
+
 const backHome=()=>{if(dbState!=='on')connect();else if(homeTab)loadKey(homeTab)};
 $('home2').onclick=()=>{drawChips();drawHomeBoard();show('home');backHome()};
 $('quit').onclick=()=>{clearInterval(timerId);hush();game=null;drawHomeBoard();show('home')};
@@ -666,7 +757,7 @@ async function fromLink(){
     drawAcct();sync();msg('Your email is confirmed and you are signed in.','ok');show('acct');
   }catch(e){}
 }
-drawMode();drawChips();redraw();connect();drawAcct();sync();fromLink();
+drawMode();drawChips();drawFix();drawAlert();redraw();connect();drawAcct();sync();fromLink();
 }
 </script>
 
