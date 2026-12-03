@@ -447,7 +447,8 @@ function finish(){
 const merged=key=>[...(shared[key]||[]),...(scores[key]||[]).map(s=>({...s,local:true}))].sort((x,y)=>x.time-y.time).slice(0,10);
 function note(){
   return dbState==='on'?'Everyone\'s scores, from every phone and computer.'
-    :dbState==='loading'?'Loading shared scores…':'Shared scores aren\'t available here, so these are saved on this device only.';
+    :dbState==='loading'?'Loading shared scores…':SB_URL?`Can't reach the shared scoreboard right now${lastErr?' ('+lastErr+')':''}. Scores marked "this device" are saved here and get added when it connects again.`
+    :'Shared scores aren\'t available here, so these are saved on this device only.';
 }
 function board(key,meId){
   const list=merged(key);
@@ -457,9 +458,9 @@ function board(key,meId){
 }
 function drawHomeBoard(){
   const order=QUIZZES.map(q=>q.id);
-  const keys=[...new Set([...(dbState==='on'?boardKeys():[]),...Object.keys(scores),...Object.keys(shared)])].filter(k=>merged(k).length||(dbState==='on'&&boardKeys().includes(k))).sort((x,y)=>((order.indexOf(x.split("|")[0])+1)||99)-((order.indexOf(y.split("|")[0])+1)||99)||(x>y?1:-1));
+  const keys=[...new Set([...Object.keys(scores),...Object.keys(shared)])].filter(k=>merged(k).length).sort((x,y)=>((order.indexOf(x.split("|")[0])+1)||99)-((order.indexOf(y.split("|")[0])+1)||99)||(x>y?1:-1));
   if(!keys.length){$('tabsHome').innerHTML='';$('boardHome').innerHTML='<p class="empty">No scores yet. Play a test to get on the board!</p>';return}
-  if(!keys.includes(homeTab))homeTab=keys[0];
+  if(!keys.includes(homeTab))homeTab=recentKey(keys);
   $('tabsHome').innerHTML=keys.map(k=>`<button data-k="${esc(k)}" aria-pressed="${k===homeTab}">${esc(labelOf(k))}</button>`).join('');
   $('boardHome').innerHTML=board(homeTab);
 }
@@ -479,36 +480,47 @@ const sbHead={apikey:SB_KEY,'Content-Type':'application/json'};
 const sbRow=(key,e)=>({quiz:key,name:String(e.name).slice(0,16),time:e.time,pct:e.pct,eid:e.id});
 async function sbAdd(rows){
   const r=await fetch(SB_URL+'/rest/v1/scores',{method:'POST',headers:{...sbHead,Prefer:'return=minimal'},body:JSON.stringify(rows)});
-  if(!r.ok)throw new Error('save '+r.status);
+  if(!r.ok)throw new Error('error '+r.status);
 }
+let lastErr='', recent=[];
+/* the board that was played most recently opens first, so everyone lands on a board with scores */
+function recentKey(keys){for(const k of recent)if(keys.includes(k))return k;let best=keys[0],t=0;for(const k of keys)for(const e of merged(k))if(e.id>t){t=e.id;best=k}return best}
 async function loadKey(key){
   if(dbState!=='on')return;
   try{
     const r=await fetch(SB_URL+'/rest/v1/scores?select=name,time,pct,eid,created_at&quiz=eq.'+encodeURIComponent(key)+'&order=time.asc&limit=10',{headers:sbHead});
-    if(!r.ok)throw new Error('load '+r.status);
+    if(!r.ok)throw new Error('error '+r.status);
     const rows=await r.json();
     shared[key]=rows.filter(v=>typeof v.time==='number').map(v=>({name:String(v.name||'Player').slice(0,16),time:v.time,pct:Number(v.pct)||0,id:Number(v.eid),date:String(v.created_at||'').slice(0,10)}));
-  }catch(e){dbState='off'}
+  }catch(e){dbState='off';lastErr=String(e.message||e).slice(0,40)}
   redraw();
 }
 async function saveScore(key,entry){
   if(dbState!=='on'){keepLocal(key,entry);redraw();return}
-  try{await sbAdd([sbRow(key,entry)]);(shared[key]=shared[key]||[]).push(entry);shared[key].sort((x,y)=>x.time-y.time);redraw();loadKey(key)}
-  catch(e){keepLocal(key,entry);redraw()}
+  try{await sbAdd([sbRow(key,entry)]);recent=[key,...recent.filter(k=>k!==key)];(shared[key]=shared[key]||[]).push(entry);shared[key].sort((x,y)=>x.time-y.time);redraw();loadKey(key)}
+  catch(e){keepLocal(key,entry);lastErr='saving '+String(e.message||e).slice(0,30);redraw()}
 }
 /* scores saved on this device before sharing existed move onto the shared board, once */
 async function migrate(){
   const rows=[];for(const k of Object.keys(scores))for(const e of scores[k])rows.push(sbRow(k,e));
   if(!rows.length)return;
-  try{await sbAdd(rows);scores={};save('ts-scores',scores)}catch(e){}
+  try{await sbAdd(rows);const ks=Object.keys(scores);scores={};save('ts-scores',scores);recent=[...new Set([...ks,...recent])]}catch(e){lastErr='saving '+String(e.message||e).slice(0,30)}
 }
 const boardKeys=()=>[...QUIZZES.map(q=>q.id),'all'].map(k=>k+(mode==='choice'?'':'|'+mode));
+let connecting=false, timerSet=false;
 async function connect(){
   if(!SB_URL||!SB_KEY){dbState='off';redraw();return}
-  dbState='on';
-  await migrate();
-  for(const k of boardKeys())await loadKey(k);
-  setInterval(()=>{if(!$('home').hidden&&homeTab)loadKey(homeTab)},30000);
+  if(connecting)return;connecting=true;
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/scores?select=quiz&order=created_at.desc&limit=1000',{headers:sbHead});
+    if(!r.ok)throw new Error('error '+r.status);
+    recent=[...new Set((await r.json()).map(v=>String(v.quiz)))];
+    dbState='on';lastErr='';
+    await migrate();
+    await Promise.all([...new Set([...recent.slice(0,40),...Object.keys(scores)])].map(loadKey));
+  }catch(e){dbState='off';lastErr=String(e.message||e).slice(0,40);redraw()}
+  connecting=false;
+  if(!timerSet){timerSet=true;setInterval(()=>{if($('home').hidden)return;dbState==='on'?(homeTab&&loadKey(homeTab)):connect()},30000)}
 }
 $('tabsHome').onclick=e=>{const b=e.target.closest('button');if(b){homeTab=b.dataset.k;drawHomeBoard();loadKey(homeTab)}};
 
@@ -557,7 +569,8 @@ const openMine=()=>{$('who2').value='';drawMine();show('mine')};
 $('openMine').onclick=openMine;
 $('openMine2').onclick=()=>{$('who2').innerHTML=`<option>${esc(game?game.name:'')}</option>`;drawMine();show('mine')};
 $('mineBack').onclick=()=>{drawChips();drawHomeBoard();show('home')};
-$('home2').onclick=()=>{drawChips();drawHomeBoard();show('home')};
+const backHome=()=>{if(dbState!=='on')connect();else if(homeTab)loadKey(homeTab)};
+$('home2').onclick=()=>{drawChips();drawHomeBoard();show('home');backHome()};
 $('quit').onclick=()=>{clearInterval(timerId);hush();game=null;drawHomeBoard();show('home')};
 
 /* accounts: Supabase email sign-in; a signed-in player's rounds and stars are kept in the rounds table */
