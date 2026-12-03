@@ -474,8 +474,8 @@ function keepLocal(key,entry){
 }
 /* shared scores live in a small Supabase table; fill these two in to turn them on.
    The anon key is meant to be public: the table only allows reading and adding scores. */
-const SB_URL='', SB_KEY='';
-const sbHead={apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'};
+const SB_URL='https://rjxdezqgdfjrbirhzovm.supabase.co', SB_KEY='sb_publishable_iP0UYcpWsnblkj7a2HU5UA_CCFug0NN';
+const sbHead={apikey:SB_KEY,'Content-Type':'application/json'};
 const sbRow=(key,e)=>({quiz:key,name:String(e.name).slice(0,16),time:e.time,pct:e.pct,eid:e.id});
 async function sbAdd(rows){
   const r=await fetch(SB_URL+'/rest/v1/scores',{method:'POST',headers:{...sbHead,Prefer:'return=minimal'},body:JSON.stringify(rows)});
@@ -641,7 +641,19 @@ $('acctForm').addEventListener('submit',async e=>{
 $('signOut').onclick=async()=>{const t=sess&&sess.at;setSess(null);drawAcct();
   if(t)fetch(AUTH+'/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+t}}).catch(()=>{})};
 
-drawMode();drawChips();redraw();connect();drawAcct();sync();
+/* the confirm-email link comes back with the sign-in in the address; pick it up */
+async function fromLink(){
+  const h=new URLSearchParams(location.hash.slice(1));
+  if(!SB_URL||!h.get('access_token'))return;
+  history_clean:{try{window.history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+  try{
+    const r=await fetch(AUTH+'/user',{headers:{apikey:SB_KEY,Authorization:'Bearer '+h.get('access_token')}});
+    if(!r.ok)return;
+    setSess({access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),expires_in:h.get('expires_in'),user:await r.json()});
+    drawAcct();sync();msg('Your email is confirmed and you are signed in.','ok');show('acct');
+  }catch(e){}
+}
+drawMode();drawChips();redraw();connect();drawAcct();sync();fromLink();
 }
 </script>
 
