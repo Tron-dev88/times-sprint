@@ -12,7 +12,7 @@ webpush.setVapidDetails(
 
 const TESTS: Record<string, string> = {
   "q-zero5": "Zeros to fives", "q-five": "Fives", "q-nine": "Nines",
-  "q-memory": "Memory group", "q-100": "100 facts final", all: "Sprint: all tables",
+  "q-memory": "Memory group", "q-64": "64 facts", "q-100": "100 facts final", all: "Sprint: all tables",
 };
 function label(key: string) {
   const [k, m] = key.split("|");

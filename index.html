@@ -157,13 +157,19 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
 .beat .x{background:transparent;color:#3b2a00;font-size:20px;padding:4px 8px}
 .switch{display:flex;align-items:center;gap:10px;margin:12px 0 0;font-weight:800;cursor:pointer}
 .switch input{width:22px;height:22px;accent-color:var(--band)}
-.tgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px}
-.tcard{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
-.tcard h2{font-size:22px;margin:0 0 6px}
-.tcard ol{list-style:none;margin:0 0 10px;padding:0;font:600 19px/1.65 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
-.tcard li span{color:var(--orange)}
-.tcard li b{font-weight:700}
-.tcard button{width:100%;border:2px solid var(--line);background:var(--tile);border-radius:12px;padding:8px;font-weight:800;cursor:pointer}
+.mgrid{width:100%;border-collapse:separate;border-spacing:3px;table-layout:fixed;font:600 clamp(14px,4.2vw,22px)/1 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
+.mgrid th,.mgrid td{padding:0;height:clamp(32px,9vw,52px);text-align:center;border-radius:8px;border:0}
+.mgrid td{background:var(--tile);cursor:pointer}
+.mgrid th{background:var(--band);color:#fff;cursor:pointer}
+.mgrid th.corner{background:var(--orange);cursor:default}
+.mgrid td.sq{background:color-mix(in srgb,var(--orange) 18%,var(--tile))}
+.mgrid .line{background:color-mix(in srgb,var(--band) 16%,var(--tile))}
+.mgrid th.line{background:var(--orange)}
+.mgrid td.pick{background:var(--orange);color:#fff}
+.gridwrap{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:8px}
+.factline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 0}
+.factline b{font:700 clamp(30px,9vw,44px)/1 Fredoka,sans-serif;white-space:nowrap}
+.factline b span{color:var(--orange)}
 .reveal{color:var(--mint);font-weight:800;margin-top:6px;min-height:1.5em}
 .note{margin-top:10px}
 .here{color:var(--soft);font-size:12px;font-weight:800;margin-left:4px}
@@ -247,7 +253,9 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
 
 <section id="tables" hidden>
   <div class="mine-top"><h1 style="margin:0">Times tables</h1><button class="mybtn" id="tablesBack" style="margin:0">← Back</button></div>
-  <div class="tgrid" id="tgrid"></div>
+  <div class="gridwrap"><table class="mgrid" id="mgrid" aria-label="Multiplication table 1 to 9"></table></div>
+  <div class="factline"><b id="factShow">Tap a square</b><button class="go" id="factPractice" style="width:auto;padding:10px 18px;font-size:18px" hidden></button></div>
+  <p class="hint" style="margin-top:10px">Find a number on the side and one on the top. Where they meet is the answer. Tap a purple number to practise that table.</p>
 </section>
 
 <section id="mine" hidden>
@@ -298,6 +306,7 @@ const QUIZZES=[
   {id:'q-five',name:'Fives',sub:'5 × 0 to 5 × 9',make:()=>shuffle(R10.map(b=>flip([5,b])))},
   {id:'q-nine',name:'Nines',sub:'9 × 0 to 9 × 9',make:()=>shuffle(R10.map(b=>flip([9,b])))},
   {id:'q-memory',name:'Memory group',sub:'6s, 7s and 8s together',make:()=>{const o=[];for(const a of [6,7,8])for(const b of [6,7,8])o.push([a,b]);return shuffle(o)}},
+  {id:'q-64',name:'64 facts',sub:'Every fact from 2 × 2 to 9 × 9, with all 31 answers on screen',grid:true,answers:[...new Set([2,3,4,5,6,7,8,9].flatMap(a=>[2,3,4,5,6,7,8,9].map(b=>a*b)))].sort((x,y)=>x-y),make:()=>{const n=[2,3,4,5,6,7,8,9];return shuffle(n.flatMap(a=>n.map(b=>[a,b])))}},
   {id:'q-100',name:'100 facts final',sub:'Every fact from 0 × 0 to 9 × 9, with all 37 answers on screen',grid:true,make:()=>shuffle(R10.flatMap(a=>R10.map(b=>[a,b])))}
 ];
 QUIZZES.forEach(q=>q.count=q.make().length);
@@ -377,7 +386,7 @@ function ask(){
     $('answers').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button class="ans" data-k="${n}">${n}</button>`).join('')+
       '<button class="ans del" data-k="del" aria-label="Delete">⌫</button><button class="ans" data-k="0">0</button><button class="ans ok" data-k="ok" aria-label="Check">✓</button>';
     return}
-  const opts=game.quiz.grid?ALL_PRODUCTS:choices(a,b);
+  const opts=game.quiz.grid?(game.quiz.answers||ALL_PRODUCTS):choices(a,b);
   $('answers').innerHTML=opts.map(n=>`<button class="ans" data-v="${n}">${n}</button>`).join('');
 }
 /* spoken answers: turn what the phone heard into a number (the last number said wins) */
@@ -620,10 +629,23 @@ $('fixBtn').onclick=()=>{const facts=myMistakes().map(f=>f.split('x').map(Number
 $('name').addEventListener('input',drawFix);
 
 /* times tables page */
-$('tgrid').innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<div class="tcard"><h2>${n} times table</h2><ol>`+
-  R10.map(b=>`<li>${n} <span>×</span> ${b} <span>=</span> <b>${n*b}</b></li>`).join('')+`</ol><button data-t="${n}">Practise the ${n}s</button></div>`).join('');
-$('tgrid').onclick=e=>{const b=e.target.closest('button');if(b){tables=[+b.dataset.t];save('ts-tables',tables);drawChips();start(sprintQuiz())}};
-$('openTables').onclick=()=>show('tables');
+const N9=[1,2,3,4,5,6,7,8,9];
+let gridPick=null;
+function drawGrid(){
+  const [pa,pb]=gridPick||[];
+  $('mgrid').innerHTML='<tr><th class="corner">×</th>'+N9.map(b=>`<th class="${b===pb?'line':''}" data-t="${b}">${b}</th>`).join('')+'</tr>'+
+    N9.map(a=>`<tr><th class="${a===pa?'line':''}" data-t="${a}">${a}</th>`+N9.map(b=>{
+      const c=a===pa&&b===pb?'pick':(a===pa&&b<=pb)||(b===pb&&a<=pa)?'line':a===b?'sq':'';
+      return `<td class="${c}" data-a="${a}" data-b="${b}">${a*b}</td>`}).join('')+'</tr>').join('');
+  if(gridPick){$('factShow').innerHTML=`${pa} <span>×</span> ${pb} <span>=</span> ${pa*pb}`;$('factPractice').textContent=`Practise the ${pa}s`;$('factPractice').hidden=false;$('factPractice').dataset.t=pa}
+  else{$('factShow').textContent='Tap a square';$('factPractice').hidden=true}
+}
+const practiseTable=n=>{tables=[n];save('ts-tables',tables);drawChips();start(sprintQuiz())};
+$('mgrid').onclick=e=>{const c=e.target.closest('td'),h=e.target.closest('th[data-t]');
+  if(c){gridPick=[+c.dataset.a,+c.dataset.b];drawGrid()}else if(h)practiseTable(+h.dataset.t)};
+$('factPractice').onclick=()=>practiseTable(+$('factPractice').dataset.t);
+drawGrid();
+$('openTables').onclick=()=>{gridPick=null;drawGrid();show('tables')};
 $('tablesBack').onclick=()=>{drawChips();drawHomeBoard();show('home')};
 
 /* beaten-score alerts: remember your best on each board, and check the shared boards for faster times by others */
