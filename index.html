@@ -217,7 +217,9 @@ tr.starred td{background:color-mix(in srgb,#ffc83d 26%,transparent)}
   <div class="gap"></div>
   <div class="panel"><h2>High scores</h2><div class="tabs" id="tabsHome"></div><div id="boardHome"></div><p class="hint note" id="noteHome"></p>
     <label class="switch" id="alertRow"><input type="checkbox" id="alertOn"> Tell me when someone beats my high score</label>
-    <p class="hint" id="alertHint" hidden style="margin-top:4px"></p></div>
+    <p class="hint" id="alertHint" hidden style="margin-top:4px"></p>
+    <div class="row" id="pushBtns" hidden style="margin:8px 0 0"><button class="mybtn" id="pushFix" style="margin:0" hidden>Turn on phone notifications</button><button class="mybtn" id="pushTest" style="margin:0" hidden>Send me a test notification</button></div>
+    <p class="hint" id="pushMsg" style="margin-top:6px;font-weight:800"></p></div>
 </section>
 
 <section id="play" hidden>
@@ -709,7 +711,30 @@ function drawAlert(){
   else if(pushState==='blocked')t+='Notifications are blocked for this site, so turn them on in your browser\'s site settings to get phone alerts.';
   else if(pushState==='error')t+=`Phone notifications couldn't be set up (${pushErr}).`;
   $('alertHint').textContent=t;
+  const iosBlocked=isIOS&&!standalone();
+  $('pushBtns').hidden=!alertsOn||!canPush()||iosBlocked;
+  $('pushFix').hidden=pushState==='on';$('pushTest').hidden=pushState!=='on';
 }
+/* a test push straight from the alert sender, so a broken step in the setup shows up as a plain message */
+$('pushFix').onclick=()=>{$('pushMsg').textContent='';pushOn()};
+$('pushTest').onclick=async()=>{
+  const m=t=>$('pushMsg').textContent=t;
+  m('Sending…');
+  try{
+    const reg=swReg||await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();
+    if(!sub){pushState='off';save('ts-push',pushState);drawAlert();return m('This phone isn\'t signed up for notifications yet. Tap "Turn on phone notifications".')}
+    await rpc('save_push_sub',{p_endpoint:sub.endpoint,p_p256dh:sub.toJSON().keys.p256dh,p_auth:sub.toJSON().keys.auth,p_name:myName().slice(0,16)});
+    const r=await fetch(SB_URL+'/functions/v1/notify-beaten',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY},body:JSON.stringify({test:true,endpoint:sub.endpoint})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.msg==='sent')return m('Sent! Close the game and check your notifications. It should arrive in a few seconds.');
+    if(r.status===401)return m('Supabase blocked it (error 401). In Supabase, open the notify-beaten function and turn off Verify JWT.');
+    if(r.status===404&&!d.msg)return m('Supabase can\'t find the notify-beaten function (error 404). Check it was deployed with exactly that name.');
+    if(d.msg==='no id'||(r.ok&&!d.msg))return m('The notify-beaten function is an older version. Paste the newest code into it and deploy again.');
+    m('It didn\'t send ('+String(d.msg||('error '+r.status)).slice(0,90)+'). Check the two VAPID keys in Supabase secrets.');
+  }catch(e){m(/fetch|network|load/i.test(String(e.message))?'Couldn\'t reach the alert sender. In Supabase, make sure the newest notify-beaten code is deployed and Verify JWT is off.':'Something went wrong ('+String(e.message||e).slice(0,60)+').')}
+};
+/* phones that turned alerts on before phone notifications existed get signed up when permission is already there */
+if(alertsOn&&pushState!=='on'&&canPush()&&Notification.permission==='granted')setTimeout(()=>pushOn(),1500);
 $('alertOn').onchange=()=>{alertsOn=$('alertOn').checked;save('ts-alerts',alertsOn);
   if(alertsOn)pushOn();else pushOff();
   drawAlert();drawBeats()};

@@ -20,10 +20,35 @@ function label(key: string) {
   return (TESTS[k] ?? "Sprint: " + k.replace(/,/g, ", ") + "s") + tag;
 }
 const fmt = (s: number) => s < 60 ? s.toFixed(1) + "s" : Math.floor(s / 60) + ":" + (s % 60).toFixed(1).padStart(4, "0");
-const ok = (msg: string) => new Response(JSON.stringify({ msg }), { headers: { "Content-Type": "application/json" } });
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const ok = (msg: string, status = 200) =>
+  new Response(JSON.stringify({ msg }), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const body = await req.json().catch(() => ({}));
+
+  // "Send me a test notification" button in the game: pushes one alert to the phone that asked.
+  if (body?.test && typeof body.endpoint === "string") {
+    const { data: s } = await sb.from("push_subs").select("endpoint,p256dh,auth").eq("endpoint", body.endpoint).maybeSingle();
+    if (!s) return ok("not subscribed", 404);
+    try {
+      await webpush.sendNotification(
+        { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify({ title: "Times Sprint", body: "Test alert: notifications are working!", url: "./" }),
+        { TTL: 600 },
+      );
+      return ok("sent");
+    } catch (e) {
+      const err = e as { statusCode?: number; body?: string; message?: string };
+      return ok(`push service said ${err.statusCode ?? ""} ${err.body ?? err.message ?? ""}`.trim(), 502);
+    }
+  }
+
   const id = Number(body?.id ?? body?.record?.id);
   if (!Number.isFinite(id)) return ok("no id");
 
